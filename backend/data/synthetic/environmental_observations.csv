@@ -1,0 +1,4 @@
+record_id,timestamp,latitude,longitude,site_id,G_irrad,T_air_c,AOD,u10,v10,z0,theta_deg,RH,slope_deg,land_cover_class,is_protected,distance_to_hv_line_km,source_catalog,source_bands
+obs-0001,2026-01-15T09:00:00Z,29.9667,32.5498,site-suez-001,620.0,21.4,0.18,3.2,1.1,0.12,15.0,38.0,2.4,10,false,4.8,DEMO_EXPORT,"GHI,T2M,AOD, u10,v10"
+obs-0002,2026-01-15T12:00:00Z,29.9667,32.5498,site-suez-001,810.0,25.8,0.21,4.0,0.8,0.12,18.0,31.0,2.4,10,false,4.8,DEMO_EXPORT,"GHI,T2M,AOD,u10,v10"
+obs-0003,2026-01-15T15:00:00Z,29.9667,32.5498,site-suez-001,470.0,24.1,0.19,2.7,0.4,0.12,12.0,35.0,2.4,10,false,4.8,DEMO_EXPORT,"GHI,T2M,AOD,u10,v10"

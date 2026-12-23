@@ -1,0 +1,137 @@
+@import 'tailwindcss';
+
+/* colors and fonts */
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-page: #efebe3;
+  --color-panel: #fbfaf6;
+  --color-line: #d9d2c5;
+  --color-ink: #332e28;
+  --color-ink-soft: #6a6156;
+  --color-accent: #6b4a32;
+  --color-accent-dark: #523724;
+  --color-accent-tint: #e6dccf;
+  --color-danger: #9c2f24;
+  --color-ok: #4f6b3c;
+
+  --font-sans: 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  --text-*: initial;
+  --text-small: 13px;
+  --text-small--line-height: 18px;
+  --text-body: 15px;
+  --text-body--line-height: 22px;
+  --text-section: 17px;
+  --text-section--line-height: 24px;
+  --text-title: 24px;
+  --text-title--line-height: 32px;
+  --text-result: 28px;
+  --text-result--line-height: 36px;
+
+  --spacing: 4px;
+
+  --radius-*: initial;
+  --radius-sm: 4px;
+  --shadow-*: initial;
+  --shadow-menu: 0 2px 8px rgb(51 46 40 / 0.18);
+}
+
+@layer base {
+  html {
+    background: var(--color-page);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 22px;
+  }
+  body,
+  #root {
+    min-height: 100dvh;
+  }
+  #root {
+    display: flex;
+    flex-direction: column;
+  }
+  h1 {
+    font-size: var(--text-title);
+    line-height: 32px;
+    font-weight: 600;
+    text-wrap: balance;
+  }
+  h2,
+  h3 {
+    font-size: var(--text-section);
+    line-height: 24px;
+    font-weight: 600;
+  }
+  a {
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  select:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  input[type='checkbox'],
+  input[type='range'] {
+    accent-color: var(--color-accent);
+  }
+  table,
+  output,
+  input[type='number'] {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* leaflet styles */
+.leaflet-container {
+  font: inherit;
+  background: #dcd7cc;
+}
+.leaflet-container a {
+  color: var(--color-accent);
+}
+.leaflet-container .leaflet-control-attribution {
+  font-size: 11px;
+  line-height: 16px;
+}
+.leaflet-bar,
+.leaflet-touch .leaflet-bar {
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  box-shadow: none;
+}
+.leaflet-container .leaflet-bar a {
+  color: var(--color-ink);
+  background: var(--color-panel);
+  text-decoration: none;
+}
+.leaflet-container .leaflet-bar a.leaflet-disabled {
+  color: var(--color-ink-soft);
+  background: var(--color-page);
+}
+.leaflet-tooltip {
+  color: var(--color-ink);
+  background: var(--color-panel);
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  box-shadow: var(--shadow-menu);
+  font-size: 13px;
+  line-height: 18px;
+  white-space: pre-line;
+  font-variant-numeric: tabular-nums;
+}
+
+.recharts-surface:focus {
+  outline: none;
+}
+.recharts-surface:focus-visible {
+  outline: 2px solid var(--color-accent);
+}
