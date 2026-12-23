@@ -1,0 +1,1539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RO-DDSL // Suez-Sinai SCPP Engineering Workbench</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        :root {
+            --bg-canvas: #0e1012;
+            --bg-panel: #15181c;
+            --bg-inset: #0a0c0e;
+            --bg-hover: #1d2127;
+            --border: #2a2f37;
+            --border-strong: #3c434f;
+            --text-primary: #eceff4;
+            --text-secondary: #9aa4b2;
+            --text-dim: #636d7c;
+            --solar: #e89f2d;
+            --airflow: #2ec4b6;
+            --power: #34d399;
+            --danger: #ef4444;
+            --warn: #f59e0b;
+            --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+            --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background: var(--bg-canvas);
+            color: var(--text-primary);
+            font-family: var(--sans);
+            font-size: 13px;
+            line-height: 1.45;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+        /* TOP MISSION CONTROL BAR */
+        .topbar {
+            height: 52px;
+            background: var(--bg-panel);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 16px;
+            gap: 12px;
+            position: sticky;
+            top: 0;
+            z-index: 500;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .brand-mark {
+            width: 28px;
+            height: 28px;
+            border: 1px solid var(--solar);
+            display: grid;
+            place-items: center;
+            color: var(--solar);
+            font-family: var(--mono);
+            font-weight: 700;
+            font-size: 12px;
+            background: rgba(232, 159, 45, 0.08);
+        }
+        .brand-text h1 {
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+        }
+        .brand-text span {
+            font-size: 11px;
+            color: var(--text-secondary);
+            font-family: var(--mono);
+        }
+
+        .pipeline-strip {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-family: var(--mono);
+            font-size: 11px;
+            color: var(--text-secondary);
+            background: var(--bg-inset);
+            border: 1px solid var(--border);
+            padding: 4px 10px;
+        }
+        .pipe-node { display: flex; align-items: center; gap: 5px; }
+        .pipe-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--power); }
+        .pipe-dot.prov { background: var(--solar); }
+        .pipe-dot.sim { background: var(--airflow); }
+        .pipe-sep { color: var(--text-dim); }
+
+        .topbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .tag {
+            font-family: var(--mono);
+            font-size: 10px;
+            padding: 3px 7px;
+            border: 1px solid var(--border-strong);
+            color: var(--text-secondary);
+            background: var(--bg-inset);
+            text-transform: uppercase;
+        }
+        .tag.prov { border-color: rgba(232, 159, 45, 0.5); color: var(--solar); }
+        .tag.sim { border-color: rgba(46, 196, 182, 0.5); color: var(--airflow); }
+
+        /* BUTTONS */
+        .btn {
+            font-family: var(--mono);
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            padding: 7px 12px;
+            border: 1px solid var(--border-strong);
+            background: var(--bg-hover);
+            color: var(--text-primary);
+            cursor: pointer;
+            transition: background 0.15s, border-color 0.15s;
+        }
+        .btn:hover { background: #262b33; border-color: #556070; }
+        .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+        .btn-solar { border-color: var(--solar); color: var(--solar); background: rgba(232, 159, 45, 0.09); }
+        .btn-solar:hover { background: rgba(232, 159, 45, 0.18); }
+        .btn-power { border-color: var(--power); color: var(--power); background: rgba(52, 211, 153, 0.08); }
+        .btn-power:hover { background: rgba(52, 211, 153, 0.18); }
+        .btn-danger { border-color: var(--danger); color: var(--danger); background: rgba(239, 68, 68, 0.09); }
+        .btn-danger:hover { background: rgba(239, 68, 68, 0.2); }
+
+        /* WORKBENCH SPLIT-PANE */
+        .workbench {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 1.25fr 0.95fr;
+            min-height: calc(100vh - 52px);
+        }
+        @media (max-width: 1100px) {
+            .workbench { grid-template-columns: 1fr; }
+            .pipeline-strip { display: none; }
+        }
+
+        .stage-left {
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+        }
+        .stage-right {
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-canvas);
+        }
+
+        .pane-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 14px;
+            background: var(--bg-panel);
+            border-bottom: 1px solid var(--border);
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .pane-title {
+            font-family: var(--mono);
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--text-secondary);
+        }
+
+        /* MAP AREA */
+        .map-wrap {
+            position: relative;
+            flex: 1;
+            min-height: 360px;
+        }
+        #map { height: 100%; width: 100%; min-height: 360px; background: #0b1016; }
+        .leaflet-tile-pane { filter: invert(100%) hue-rotate(180deg) brightness(86%) contrast(92%) saturate(0.6); }
+        .coord-hud {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            z-index: 400;
+            background: rgba(10, 12, 14, 0.88);
+            border: 1px solid var(--border-strong);
+            padding: 4px 9px;
+            font-family: var(--mono);
+            font-size: 11px;
+            color: var(--text-secondary);
+        }
+        .map-legend {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 400;
+            background: rgba(10, 12, 14, 0.88);
+            border: 1px solid var(--border-strong);
+            padding: 6px 10px;
+            font-family: var(--mono);
+            font-size: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .leg-row { display: flex; align-items: center; gap: 6px; }
+        .leg-swatch { width: 8px; height: 8px; border-radius: 50%; }
+
+        /* PHYSICAL SCPP SCHEMATIC STRIP */
+        .schematic-box {
+            background: var(--bg-panel);
+            border-top: 1px solid var(--border);
+            padding: 10px 14px;
+        }
+        .schematic-grid {
+            display: grid;
+            grid-template-columns: 1.2fr 1fr;
+            gap: 12px;
+            align-items: center;
+        }
+        @media (max-width: 760px) { .schematic-grid { grid-template-columns: 1fr; } }
+        .svg-plant {
+            width: 100%;
+            height: 120px;
+            background: var(--bg-inset);
+            border: 1px solid var(--border);
+        }
+        .plant-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+        .stat-cell {
+            background: var(--bg-inset);
+            border: 1px solid var(--border);
+            padding: 6px 8px;
+        }
+        .stat-cell .lbl { font-size: 10px; color: var(--text-dim); text-transform: uppercase; font-family: var(--mono); }
+        .stat-cell .val { font-size: 14px; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
+
+        /* RIGHT DOCK SEGMENTED TABS */
+        .dock-tabs {
+            display: flex;
+            background: var(--bg-panel);
+            border-bottom: 1px solid var(--border);
+        }
+        .dock-tab {
+            flex: 1;
+            padding: 10px 8px;
+            background: transparent;
+            border: none;
+            border-bottom: 2px solid transparent;
+            color: var(--text-secondary);
+            font-family: var(--mono);
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            cursor: pointer;
+        }
+        .dock-tab.active {
+            color: var(--solar);
+            border-bottom-color: var(--solar);
+            background: var(--bg-inset);
+        }
+        .dock-body {
+            flex: 1;
+            padding: 14px;
+            overflow-y: auto;
+            max-height: calc(100vh - 95px);
+        }
+        .dock-pane { display: none; }
+        .dock-pane.active { display: block; }
+
+        /* SCADA READOUT MATRIX */
+        .scada-matrix {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1px;
+            background: var(--border);
+            border: 1px solid var(--border);
+            margin-bottom: 14px;
+        }
+        .scada-cell {
+            background: var(--bg-panel);
+            padding: 10px;
+        }
+        .scada-cell .k { font-size: 10px; color: var(--text-dim); font-family: var(--mono); text-transform: uppercase; }
+        .scada-cell .v { font-size: 18px; font-weight: 700; font-family: var(--mono); margin-top: 3px; }
+        .scada-cell .u { font-size: 10px; color: var(--text-secondary); font-family: var(--mono); }
+
+        .chart-frame {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            padding: 10px;
+            height: 210px;
+            margin-bottom: 14px;
+        }
+
+        .interlock-bar {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            padding: 10px 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
+        }
+
+        /* TABLES & FORMS */
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th, td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+        th { font-family: var(--mono); font-size: 10px; color: var(--text-dim); text-transform: uppercase; background: var(--bg-panel); }
+        td { font-family: var(--mono); font-size: 11px; }
+        .table-scroll { max-height: 300px; overflow-y: auto; border: 1px solid var(--border); background: var(--bg-panel); }
+
+        .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 12px; }
+        .field label { display: block; font-family: var(--mono); font-size: 10px; color: var(--text-secondary); margin-bottom: 4px; text-transform: uppercase; }
+        .field input, .field select {
+            width: 100%;
+            background: var(--bg-inset);
+            border: 1px solid var(--border-strong);
+            color: var(--text-primary);
+            padding: 7px 8px;
+            font-family: var(--mono);
+            font-size: 12px;
+        }
+        .field input:focus, .field select:focus { outline: none; border-color: var(--solar); }
+
+        .pressure-bar {
+            display: flex;
+            height: 16px;
+            border: 1px solid var(--border-strong);
+            background: var(--bg-inset);
+            margin: 8px 0;
+            overflow: hidden;
+        }
+        .pb-turb { background: var(--power); }
+        .pb-loss { background: var(--solar); }
+
+        .log-box {
+            background: var(--bg-inset);
+            border: 1px solid var(--border);
+            padding: 10px;
+            font-family: var(--mono);
+            font-size: 11px;
+            max-height: 220px;
+            overflow-y: auto;
+            color: var(--text-secondary);
+        }
+        .log-box div { padding: 2px 0; border-bottom: 1px solid #16191e; }
+
+        /* SLIDE-OVER SETTINGS DRAWER */
+        .drawer-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.65);
+            z-index: 900;
+            justify-content: flex-end;
+        }
+        .drawer-backdrop.open { display: flex; }
+        .drawer {
+            width: min(760px, 96vw);
+            height: 100%;
+            background: var(--bg-panel);
+            border-left: 1px solid var(--border-strong);
+            display: flex;
+            flex-direction: column;
+        }
+        .drawer-head {
+            padding: 14px 18px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .drawer-body {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 190px 1fr;
+            overflow: hidden;
+        }
+        @media (max-width: 680px) { .drawer-body { grid-template-columns: 1fr; } }
+        .drawer-nav {
+            border-right: 1px solid var(--border);
+            background: var(--bg-inset);
+            padding: 10px 0;
+            overflow-y: auto;
+        }
+        .dnav-item {
+            display: block;
+            width: 100%;
+            text-align: left;
+            padding: 9px 14px;
+            background: transparent;
+            border: none;
+            border-left: 2px solid transparent;
+            color: var(--text-secondary);
+            font-family: var(--mono);
+            font-size: 11px;
+            cursor: pointer;
+        }
+        .dnav-item.active {
+            color: var(--solar);
+            border-left-color: var(--solar);
+            background: var(--bg-panel);
+        }
+        .drawer-content {
+            padding: 16px;
+            overflow-y: auto;
+        }
+        .cfg-section { display: none; }
+        .cfg-section.active { display: block; }
+        .sec-title {
+            font-family: var(--mono);
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--solar);
+            margin-bottom: 10px;
+            padding-bottom: 6px;
+            border-bottom: 1px solid var(--border);
+        }
+        .notice {
+            font-family: var(--mono);
+            font-size: 11px;
+            padding: 8px 10px;
+            background: var(--bg-inset);
+            border: 1px solid var(--border);
+            color: var(--text-secondary);
+            margin-bottom: 12px;
+        }
+    </style>
+</head>
+<body>
+    <!-- TOP MISSION CONTROL BAR -->
+    <header class="topbar">
+        <div class="brand">
+            <div class="brand-mark">RO</div>
+            <div class="brand-text">
+                <h1>RO-DDSL // SCPP Control &amp; Siting</h1>
+                <span id="header-region-label">Suez Canal &amp; Sinai Peninsula (Full Sector) (27.50°–31.50°N, 32.00°–35.00°E)</span>
+            </div>
+        </div>
+
+        <div class="pipeline-strip" title="Execution pipeline status">
+            <span class="pipe-node"><span class="pipe-dot sim"></span>CSV/GEE</span>
+            <span class="pipe-sep">→</span>
+            <span class="pipe-node"><span class="pipe-dot"></span>VALIDATOR</span>
+            <span class="pipe-sep">→</span>
+            <span class="pipe-node"><span class="pipe-dot prov"></span>SOLVER</span>
+            <span class="pipe-sep">→</span>
+            <span class="pipe-node"><span class="pipe-dot sim"></span>TELEMETRY</span>
+        </div>
+
+        <div class="topbar-actions">
+            <span class="tag prov">PHYSICS: PROVISIONAL</span>
+            <span class="tag sim">DATA: SYNTHETIC</span>
+            <label class="mono" style="font-size:10px; color:var(--text-secondary); display:flex; align-items:center; gap:4px; cursor:pointer;" title="Explicitly use synthetic Suez/Sinai demonstration CSV when local/GEE exports are unavailable">
+                <input type="checkbox" id="chk-demo-mode" checked> DEMO MODE
+            </label>
+            <button class="btn btn-solar" id="btn-run-stream" onclick="triggerStreamingSim()" title="Validating configuration...">Run Streaming Pipeline</button>
+            <button class="btn" onclick="openSettings()">Settings</button>
+        </div>
+    </header>
+
+    <!-- LIVE CONFIGURATION & COMPATIBILITY SUMMARY STRIP -->
+    <div style="background:var(--bg-panel); border-bottom:1px solid var(--border); padding:6px 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; font-family:var(--mono); font-size:11px;">
+        <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center;">
+            <span>REGION: <strong id="sum-region" style="color:var(--text-primary)">Suez Canal &amp; Sinai Peninsula (Full Sector)</strong> <span id="sum-aoi-mode" class="tag">PREDEFINED</span></span>
+            <span>DATASETS: <strong id="sum-datasets" style="color:var(--airflow)">4 selected</strong></span>
+            <span>SENSORS: <strong id="sum-sensors" style="color:var(--text-secondary)">0 selected</strong></span>
+            <span>MODEL: <strong id="sum-model" style="color:var(--solar)">modular_coupled_scpp_v1</strong></span>
+            <span>PERIOD: <strong id="sum-period" style="color:var(--text-secondary)">2026-06-01 → 2026-08-31 (1h)</strong></span>
+        </div>
+        <div>
+            <span>CACHE: <strong id="sum-cache" style="color:var(--text-secondary)">Checking...</strong></span> &middot;
+            <span>COMPATIBILITY: <strong id="sum-compat" style="color:var(--power)">Checking...</strong></span>
+        </div>
+    </div>
+
+    <!-- MAIN SPLIT-PANE WORKBENCH -->
+    <main class="workbench">
+        <!-- LEFT STAGE: GEOSPATIAL + PHYSICAL SCHEMATIC -->
+        <section class="stage-left">
+            <div class="pane-bar">
+                <span class="pane-title">Geospatial Screening</span>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <select id="quick-region-select" onchange="onRegionSelect(this.value)" style="background:var(--bg-inset); color:var(--text-primary); border:1px solid var(--border-strong); font-family:var(--mono); font-size:11px; padding:4px 8px; max-width:240px;"></select>
+                    <span class="mono" style="font-size:11px; color:var(--text-secondary);">
+                        ELIGIBLE: <strong id="val-eligible" style="color:var(--power)">0</strong> / <span id="val-total">0</span>
+                    </span>
+                    <button class="btn" onclick="refreshAll()" style="padding:4px 8px;">Sync</button>
+                </div>
+            </div>
+
+            <div class="map-wrap">
+                <div id="map"></div>
+                <div class="coord-hud" id="coord-hud">LAT --.---- | LON --.----</div>
+                <div class="map-legend">
+                    <div class="leg-row"><span class="leg-swatch" style="background:var(--power)"></span><span>Eligible (≤8° slope, ≤15km grid)</span></div>
+                    <div class="leg-row"><span class="leg-swatch" style="background:var(--danger)"></span><span>Excluded (Slope/Reserve/Flyway/Grid)</span></div>
+                </div>
+            </div>
+
+            <!-- PHYSICAL SCPP CROSS-SECTION SCHEMATIC -->
+            <div class="schematic-box">
+                <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+                    <span class="pane-title">SCPP Physical Geometry &amp; Energy Chain</span>
+                    <span class="mono" style="font-size:10px; color:var(--text-dim);" id="sim-status-line">IDLE</span>
+                </div>
+                <div class="schematic-grid">
+                    <svg class="svg-plant" viewBox="0 0 360 110" aria-label="Horizontal collector and vertical chimney diagram">
+                        <!-- Ground / Absorber -->
+                        <line x1="15" y1="95" x2="345" y2="95" stroke="#52525b" stroke-width="2"/>
+                        <rect x="35" y="91" width="290" height="4" fill="#b45309"/>
+                        <!-- Horizontal Collector Roof -->
+                        <line x1="35" y1="74" x2="162" y2="66" stroke="#e89f2d" stroke-width="2" stroke-dasharray="4 2"/>
+                        <line x1="325" y1="74" x2="198" y2="66" stroke="#e89f2d" stroke-width="2" stroke-dasharray="4 2"/>
+                        <!-- Vertical Chimney -->
+                        <rect x="164" y="14" width="32" height="54" fill="none" stroke="#2ec4b6" stroke-width="2"/>
+                        <!-- Turbine at base -->
+                        <circle cx="180" cy="64" r="6" fill="none" stroke="#34d399" stroke-width="2"/>
+                        <!-- Airflow arrows -->
+                        <path d="M55 83 L145 83" stroke="#2ec4b6" stroke-width="1.5" marker-end="url(#arr)"/>
+                        <path d="M305 83 L215 83" stroke="#2ec4b6" stroke-width="1.5"/>
+                        <path d="M180 54 L180 22" stroke="#2ec4b6" stroke-width="1.5"/>
+                        <!-- Labels -->
+                        <text x="40" y="67" fill="#e89f2d" font-size="8" font-family="monospace">GLASS ROOF (G)</text>
+                        <text x="206" y="25" fill="#2ec4b6" font-size="8" font-family="monospace">VERTICAL CHIMNEY</text>
+                        <text x="206" y="36" fill="#9aa4b2" font-size="8" font-family="monospace" id="svg-h">H = 200 m</text>
+                        <text x="122" y="106" fill="#9aa4b2" font-size="8" font-family="monospace">ABSORBER + RADIAL INFLOW</text>
+                    </svg>
+
+                    <div class="plant-stats">
+                        <div class="stat-cell">
+                            <div class="lbl">Avg Eligible Power</div>
+                            <div class="val" style="color:var(--power)"><span id="val-avg-kw">0.0</span> kW</div>
+                        </div>
+                        <div class="stat-cell">
+                            <div class="lbl">Peak Site Power</div>
+                            <div class="val" style="color:var(--solar)"><span id="val-max-kw">0.0</span> kW</div>
+                        </div>
+                        <div class="stat-cell">
+                            <div class="lbl">Active Model</div>
+                            <div class="val" style="font-size:11px; color:var(--text-primary);" id="active-model-id">provisional_v1</div>
+                        </div>
+                        <div class="stat-cell">
+                            <div class="lbl">Turbine Interlock</div>
+                            <div class="val" id="val-brake-badge" style="color:var(--power)">RELEASED</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- RIGHT DOCK: TELEMETRY, SOLVER, RANKING, AUDIT -->
+        <section class="stage-right">
+            <nav class="dock-tabs">
+                <button class="dock-tab active" onclick="switchDock('telemetry', this)">Telemetry</button>
+                <button class="dock-tab" onclick="switchDock('solver', this)">Coupled Solver</button>
+                <button class="dock-tab" onclick="switchDock('ranking', this)">Suitability</button>
+                <button class="dock-tab" onclick="switchDock('audit', this)">Audit &amp; Report</button>
+            </nav>
+
+            <div class="dock-body">
+                <!-- PANE 1: TELEMETRY -->
+                <div id="dock-telemetry" class="dock-pane active">
+                    <div class="scada-matrix">
+                        <div class="scada-cell">
+                            <div class="k">Irradiance (G)</div>
+                            <div class="v" style="color:var(--solar)" id="val-irrad">--</div>
+                            <div class="u">W/m²</div>
+                        </div>
+                        <div class="scada-cell">
+                            <div class="k">Collector ΔT</div>
+                            <div class="v" style="color:var(--solar)" id="val-dt">--</div>
+                            <div class="u">K</div>
+                        </div>
+                        <div class="scada-cell">
+                            <div class="k">Net Power</div>
+                            <div class="v" style="color:var(--power)" id="val-power">--</div>
+                            <div class="u">kW</div>
+                        </div>
+                        <div class="scada-cell">
+                            <div class="k">Ambient Temp</div>
+                            <div class="v" id="val-tair">--</div>
+                            <div class="u">°C</div>
+                        </div>
+                        <div class="scada-cell">
+                            <div class="k">10m Wind / f_wind</div>
+                            <div class="v" style="color:var(--airflow)"><span id="val-wind10">--</span> / <span id="val-windeff">--</span></div>
+                            <div class="u">m/s · factor</div>
+                        </div>
+                        <div class="scada-cell">
+                            <div class="k">Turbine RPM / AOD</div>
+                            <div class="v"><span id="val-rpm">--</span> · <span id="val-aod">--</span></div>
+                            <div class="u">RPM · AOD</div>
+                        </div>
+                    </div>
+
+                    <div class="chart-frame">
+                        <canvas id="telemetryChart"></canvas>
+                    </div>
+
+                    <div class="interlock-bar">
+                        <div>
+                            <div class="pane-title">Remote Turbine Safety Interlock</div>
+                            <div class="mono" style="font-size:10px; color:var(--text-secondary);">Sends validated TCP command to simulated edge nodes</div>
+                        </div>
+                        <div style="display:flex; gap:8px;">
+                            <button class="btn btn-danger" onclick="sendCmd('TURBINE_BRAKE_ENGAGE')">Engage Brake</button>
+                            <button class="btn btn-power" onclick="sendCmd('TURBINE_BRAKE_RELEASE')">Release Brake</button>
+                        </div>
+                    </div>
+
+                    <div class="pane-title" style="margin-bottom:6px;">Recent Simulation Runs</div>
+                    <div class="table-scroll" id="runs-table-wrap">
+                        <div style="padding:12px; color:var(--text-dim);" class="mono">No runs recorded yet.</div>
+                    </div>
+                </div>
+
+                <!-- PANE 2: COUPLED SOLVER -->
+                <div id="dock-solver" class="dock-pane">
+                    <div class="notice">
+                        Executes <code>NumericalSolver</code> (coupled CollectorModel + AirflowModel + ChimneyModel + TurbineModel + GeneratorModel). Provisional parameters; non-converged steps fail explicitly.
+                    </div>
+                    <div class="form-row">
+                        <div class="field"><label>Irradiance G (W/m²)</label><input id="sol-g" type="number" value="850"></div>
+                        <div class="field"><label>Ambient Temp (°C)</label><input id="sol-t" type="number" value="34"></div>
+                        <div class="field"><label>Site ID</label><input id="sol-site" value="SUEZ_TEST_01"></div>
+                    </div>
+                    <button class="btn btn-solar" onclick="runCoupledSolver()">Solve Coupled Equilibrium</button>
+
+                    <div id="solver-output" style="margin-top:14px;"></div>
+
+                    <div style="margin-top:16px; border-top:1px solid var(--border); padding-top:12px;">
+                        <div class="pane-title" style="margin-bottom:8px;">Manzanares Parametric Sweep</div>
+                        <div class="form-row">
+                            <div class="field">
+                                <label>Varied Parameter</label>
+                                <select id="param-var">
+                                    <option value="gsr_w_m2">Global Solar Radiation (W/m²)</option>
+                                    <option value="collector_diameter_m">Collector Diameter (m)</option>
+                                    <option value="chimney_height_m">Chimney Height (m)</option>
+                                    <option value="chimney_diameter_m">Chimney Diameter (m)</option>
+                                    <option value="t_ambient_k">Ambient Temperature (K)</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label>Parameter Set</label>
+                                <select id="param-set">
+                                    <option value="baseline">Baseline</option>
+                                    <option value="manzanares_validation">Manzanares Validation</option>
+                                </select>
+                            </div>
+                        </div>
+                        <button class="btn" onclick="runParametricSweep()">Run Parametric Sweep</button>
+                        <div class="table-scroll" id="param-output" style="margin-top:10px; max-height:180px;"></div>
+                    </div>
+                </div>
+
+                <!-- PANE 3: SUITABILITY -->
+                <div id="dock-ranking" class="dock-pane">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <span class="pane-title">Candidate Ranking &amp; Missing-Layer Report</span>
+                        <button class="btn" onclick="loadSuitability()">Refresh</button>
+                    </div>
+                    <div class="table-scroll" id="ranking-wrap" style="max-height:460px;">
+                        <div style="padding:12px; color:var(--text-dim);" class="mono">Run streaming pipeline to populate candidates.</div>
+                    </div>
+                </div>
+
+                <!-- PANE 4: AUDIT & REPORT -->
+                <div id="dock-audit" class="dock-pane">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        <span class="pane-title">System Audit Stream</span>
+                        <button class="btn" onclick="loadReport()">Load Full JSON Report</button>
+                    </div>
+                    <div class="log-box" id="audit-logs">Loading...</div>
+                    <div class="pane-title" style="margin:12px 0 6px;">Provenance &amp; Evidence Report</div>
+                    <pre class="log-box" id="report-json" style="max-height:240px;">Click Load Full JSON Report.</pre>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- SLIDE-OVER SETTINGS DRAWER (7 GROUPS) -->
+    <div class="drawer-backdrop" id="settings-drawer">
+        <div class="drawer">
+            <div class="drawer-head">
+                <span class="pane-title" style="color:var(--text-primary);">System Configuration &amp; Model Workbench</span>
+                <button class="btn" onclick="closeSettings()">Close</button>
+            </div>
+            <div class="drawer-body">
+                <div class="drawer-nav">
+                    <button class="dnav-item active" onclick="switchCfg('region', this)">A. Region &amp; AOI</button>
+                    <button class="dnav-item" onclick="switchCfg('datasets', this)">B. Datasets &amp; Sensors</button>
+                    <button class="dnav-item" onclick="switchCfg('materials', this)">C. Materials (Per-Part)</button>
+                    <button class="dnav-item" onclick="switchCfg('models', this)">D. Models &amp; Formulas</button>
+                    <button class="dnav-item" onclick="switchCfg('design', this)">E. Design &amp; Physics</button>
+                    <button class="dnav-item" onclick="switchCfg('period', this)">F. Simulation Period</button>
+                    <button class="dnav-item" onclick="switchCfg('save', this)">G. Save &amp; Versions</button>
+                </div>
+                <div class="drawer-content">
+                    <!-- A. REGION -->
+                    <div id="cfg-region" class="cfg-section active">
+                        <div class="sec-title">A. Region &amp; Location</div>
+                        <div class="notice" id="aoi-mode-notice">Mode: <strong>PREDEFINED REGION</strong> — Select a city/site or edit coordinates manually.</div>
+                        <div class="form-row">
+                            <div class="field" style="grid-column: 1 / -1;">
+                                <label>Study Region (Suez Canal Cities &amp; Sinai Sites)</label>
+                                <select id="cfg-region-name" onchange="onRegionSelect(this.value)"></select>
+                            </div>
+                            <div class="field"><label>Min Lat (°N)</label><input id="cfg-min-lat" type="number" step="0.01" value="27.50" onchange="onAoiManualEdit()"></div>
+                            <div class="field"><label>Max Lat (°N)</label><input id="cfg-max-lat" type="number" step="0.01" value="31.50" onchange="onAoiManualEdit()"></div>
+                            <div class="field"><label>Min Lon (°E)</label><input id="cfg-min-lon" type="number" step="0.01" value="32.00" onchange="onAoiManualEdit()"></div>
+                            <div class="field"><label>Max Lon (°E)</label><input id="cfg-max-lon" type="number" step="0.01" value="35.00" onchange="onAoiManualEdit()"></div>
+                        </div>
+                    </div>
+
+                    <!-- B. DATASETS & SENSORS -->
+                    <div id="cfg-datasets" class="cfg-section">
+                        <div class="sec-title">B. Satellite / Reanalysis Datasets (Multi-Select)</div>
+                        <div class="notice" id="gee-status-box">Checking GEE adapter...</div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
+                            <span class="mono" style="font-size:11px;">Selected Datasets: <strong id="ds-count" style="color:var(--airflow)">0</strong></span>
+                            <div style="display:flex; gap:6px;">
+                                <button class="btn btn-solar" onclick="checkAcquisitionCache()" style="padding:4px 8px;">Check Cache</button>
+                                <button class="btn btn-power" onclick="startSelectedAcquisitions()" style="padding:4px 8px;">Acquire GEE</button>
+                                <button class="btn" onclick="selectAllDatasets(true)" style="padding:4px 8px;">Select All</button>
+                                <button class="btn" onclick="selectAllDatasets(false)" style="padding:4px 8px;">Clear All</button>
+                            </div>
+                        </div>
+                        <div class="notice" id="acq-cache-box">Cache status: click Check Cache or Run Streaming Pipeline.</div>
+                        <div id="catalogs-wrap" style="max-height:240px; overflow-y:auto; border:1px solid var(--border); padding:8px; background:var(--bg-inset); margin-bottom:14px;"></div>
+
+                        <div class="sec-title">Field Sensors (Simulated Telemetry — Separate from Datasets)</div>
+                        <div class="notice">Field sensors represent physical/simulated telemetry nodes, not historical satellite grids.</div>
+                        <div id="sensors-wrap" style="max-height:150px; overflow-y:auto; border:1px solid var(--border); padding:8px; background:var(--bg-inset);"></div>
+                    </div>
+
+                    <!-- C. MATERIALS -->
+                    <div id="cfg-materials" class="cfg-section">
+                        <div class="sec-title">C. Component-Specific Material Properties</div>
+                        <div class="notice">Select a physical plant component. Properties are isolated per component (glass ≠ absorber ≠ ground).</div>
+                        <div class="form-row">
+                            <div class="field">
+                                <label>Target Physical Component</label>
+                                <select id="mat-component" onchange="renderMaterialFields()">
+                                    <option value="glass">Collector Roof (Glass/Cover)</option>
+                                    <option value="absorber">Collector Floor (Absorber)</option>
+                                    <option value="ground">Subsurface (Desert Soil/Ground)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div id="mat-fields-container" class="form-row"></div>
+                    </div>
+
+                    <!-- D. MODELS & FORMULA BUILDER -->
+                    <div id="cfg-models" class="cfg-section">
+                        <div class="sec-title">D. Complete Simulation Model Selection</div>
+                        <div class="form-row">
+                            <div class="field" style="grid-column: 1 / -1;">
+                                <label>Active Complete Simulation Model</label>
+                                <select id="cfg-model-select" onchange="onModelSelect(this.value)"></select>
+                            </div>
+                        </div>
+                        <div id="model-detail-box" class="notice">Loading model details...</div>
+                        <div id="compat-detail-box" class="notice">Checking dataset compatibility...</div>
+
+                        <div class="sec-title" style="margin-top:12px;">Physics Sub-Components (Non-Standalone)</div>
+                        <div class="table-scroll" id="models-wrap" style="max-height:130px; margin-bottom:14px;"></div>
+
+                        <div class="sec-title">Custom Formula Builder (AST-Validated, No eval())</div>
+                        <div class="form-row">
+                            <div class="field"><label>Output Variable</label><input id="fb-var" value="Q_useful_w"></div>
+                            <div class="field"><label>Inputs (comma-sep)</label><input id="fb-inputs" value="G_irrad, A_coll, eta_coll"></div>
+                        </div>
+                        <div class="form-row">
+                            <div class="field"><label>Equation Expression</label><input id="fb-expr" value="eta_coll * G_irrad * A_coll"></div>
+                        </div>
+                        <button class="btn btn-solar" onclick="validateFormula()">Validate AST &amp; Dependencies</button>
+                        <div id="fb-out" class="mono" style="margin-top:8px; font-size:11px;"></div>
+                    </div>
+
+                    <!-- E. DESIGN & PHYSICS -->
+                    <div id="cfg-design" class="cfg-section">
+                        <div class="sec-title">E. Design &amp; Physics Parameters</div>
+                        <div class="form-row">
+                            <div class="field"><label>Chimney Height (m)</label><input id="cfg-h-ch" type="number" value="200"></div>
+                            <div class="field"><label>Chimney Diameter (m)</label><input id="cfg-d-ch" type="number" value="10"></div>
+                            <div class="field"><label>Collector Radius (m)</label><input id="cfg-r-coll" type="number" value="122"></div>
+                        </div>
+                    </div>
+
+                    <!-- F. SIMULATION PERIOD -->
+                    <div id="cfg-period" class="cfg-section">
+                        <div class="sec-title">F. Simulation Period &amp; Temporal Support</div>
+                        <div class="form-row">
+                            <div class="field"><label>Start Date</label><input id="cfg-start" type="date" value="2026-06-01" onchange="validateCurrentConfig()"></div>
+                            <div class="field"><label>End Date</label><input id="cfg-end" type="date" value="2026-08-31" onchange="validateCurrentConfig()"></div>
+                            <div class="field"><label>Time Step (h)</label><input id="cfg-dt" type="number" step="0.5" value="1.0" onchange="validateCurrentConfig()"></div>
+                        </div>
+                    </div>
+
+                    <!-- G. SAVE & VERSIONS -->
+                    <div id="cfg-save" class="cfg-section">
+                        <div class="sec-title">G. Save &amp; Versioned Configurations</div>
+                        <div class="form-row">
+                            <div class="field"><label>Configuration Name</label><input id="cfg-name" value="Suez-Sinai Baseline v1"></div>
+                        </div>
+                        <button class="btn btn-power" onclick="saveConfiguration()">Save Configuration Snapshot</button>
+                        <div id="cfg-save-msg" class="mono" style="margin:8px 0; font-size:11px;"></div>
+                        <div class="table-scroll" id="cfg-list-wrap" style="max-height:200px;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const materialState = {
+            glass: { transmittance: 0.85, emissivity: 0.88, thickness_m: 0.004, thermal_conductivity_w_mk: 1.0 },
+            absorber: { absorptivity: 0.90, emissivity: 0.90, thickness_m: 0.05, thermal_conductivity_w_mk: 1.2 },
+            ground: { thermal_conductivity_w_mk: 0.50, density_kg_m3: 1600, specific_heat_j_kgk: 800, thickness_m: 0.50 }
+        };
+
+        function renderMaterialFields() {
+            const comp = document.getElementById('mat-component').value;
+            const props = materialState[comp];
+            document.getElementById('mat-fields-container').innerHTML = Object.entries(props).map(([k, v]) => `
+                <div class="field">
+                    <label>${k.replace(/_/g, ' ')}</label>
+                    <input type="number" step="0.01" value="${v}" onchange="materialState['${comp}']['${k}'] = parseFloat(this.value)">
+                </div>
+            `).join('');
+        }
+        renderMaterialFields();
+
+        // Map Setup (Zero-API-Key OSM + Offline Sinai/Suez Vector Coastline & Overlay Layers)
+        const map = L.map('map', { zoomControl: true }).setView([29.5, 33.4], 7);
+        const osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 18,
+            attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+        osmLayer.on('tileerror', () => {
+            // Silently keep offline vector coastline visible if tile server is unreachable
+        });
+
+        // Offline-capable Sinai & Suez reference coastline + Canal + HV Grid + Reserves
+        const vectorBaseLayer = L.layerGroup().addTo(map);
+        const sinaiCoastCoords = [
+            [31.26, 32.30], [31.12, 33.45], [31.13, 33.80], [31.32, 34.24],
+            [29.49, 34.90], [29.00, 34.65], [28.49, 34.51], [27.73, 34.26],
+            [28.24, 33.62], [28.90, 33.20], [29.59, 32.72], [29.96, 32.55],
+            [30.59, 32.27], [30.85, 32.32], [31.26, 32.30]
+        ];
+        L.polygon(sinaiCoastCoords, {
+            color: '#4b5563', weight: 1.5, fillColor: '#1a2029', fillOpacity: 0.45
+        }).addTo(vectorBaseLayer);
+
+        // Suez Canal axis
+        L.polyline([
+            [31.26, 32.30], [30.85, 32.32], [30.59, 32.27], [29.96, 32.55]
+        ], { color: '#2ec4b6', weight: 2, opacity: 0.7 }).addTo(vectorBaseLayer);
+
+        fetch('/api/geospatial/layers').then(r => r.json()).then(layers => {
+            (layers.reserves || []).forEach(res => {
+                L.circle([res.lat, res.lon], {
+                    radius: res.radius_km * 1000,
+                    color: '#f59e0b', weight: 1, fillOpacity: 0.08, dashArray: '3 3'
+                }).bindTooltip(`Reserve: ${res.name}`).addTo(vectorBaseLayer);
+            });
+            (layers.bird_corridors || []).forEach(bc => {
+                L.rectangle([[bc.min_lat, bc.min_lon], [bc.max_lat, bc.max_lon]], {
+                    color: '#a855f7', weight: 1, fillOpacity: 0.06, dashArray: '2 4'
+                }).bindTooltip(`Flyway: ${bc.name}`).addTo(vectorBaseLayer);
+            });
+            (layers.grid_waypoints || []).forEach(wp => {
+                L.circleMarker([wp.lat, wp.lon], {
+                    radius: 3, color: '#e89f2d', weight: 1, fillOpacity: 0.9
+                }).bindTooltip('HV Grid Waypoint').addTo(vectorBaseLayer);
+            });
+        }).catch(() => {});
+
+        const siteLayer = L.layerGroup().addTo(map);
+        let aoiRect = L.rectangle([[27.5, 32.0], [31.5, 35.0]], { color: '#e89f2d', weight: 1, fillOpacity: 0.04, dashArray: '4 4' }).addTo(map);
+        map.on('mousemove', e => {
+            document.getElementById('coord-hud').textContent = `LAT ${e.latlng.lat.toFixed(4)} | LON ${e.latlng.lng.toFixed(4)}`;
+        });
+
+        let studyRegions = [];
+        let catalogRegistry = {};
+        let sensorRegistry = [];
+        let modelRegistry = [];
+        let componentRegistry = [];
+        let isCustomAoi = false;
+
+        const selectedDatasets = new Set([
+            "ECMWF/ERA5_LAND/DAILY_AGGR",
+            "MODIS/061/MCD19A2",
+            "USGS/SRTMGL1_003",
+            "ESA/WorldCover/v200"
+        ]);
+        const selectedSensors = new Set();
+        let selectedModelId = "modular_coupled_scpp_v1";
+        let lastValidation = { is_valid: false, compatibility_status: "Checking..." };
+
+        function buildConfigPayload() {
+            const rId = isCustomAoi ? "CUSTOM_AOI" : (document.getElementById('cfg-region-name').value || "SUEZ_SINAI_FULL");
+            const rObj = studyRegions.find(x => x.id === rId);
+            return {
+                region_id: rId,
+                region_name: isCustomAoi ? "Custom Edited AOI" : (rObj ? rObj.name : "Suez Canal & Sinai Peninsula (Full Sector)"),
+                is_custom_aoi: isCustomAoi,
+                aoi_bounds: {
+                    min_lat: parseFloat(document.getElementById('cfg-min-lat').value),
+                    max_lat: parseFloat(document.getElementById('cfg-max-lat').value),
+                    min_lon: parseFloat(document.getElementById('cfg-min-lon').value),
+                    max_lon: parseFloat(document.getElementById('cfg-max-lon').value),
+                },
+                dataset_ids: Array.from(selectedDatasets),
+                sensor_ids: Array.from(selectedSensors),
+                model_id: selectedModelId,
+                simulation_period: {
+                    start_date: document.getElementById('cfg-start').value,
+                    end_date: document.getElementById('cfg-end').value,
+                    time_step_hours: parseFloat(document.getElementById('cfg-dt').value),
+                },
+                geometry: {
+                    chimney_height_m: parseFloat(document.getElementById('cfg-h-ch').value),
+                    chimney_diameter_m: parseFloat(document.getElementById('cfg-d-ch').value),
+                    collector_radius_m: parseFloat(document.getElementById('cfg-r-coll').value),
+                },
+                materials: materialState,
+            };
+        }
+
+        function updateSummaryStrip() {
+            const cfg = buildConfigPayload();
+            document.getElementById('sum-region').textContent = cfg.region_name;
+            const modeEl = document.getElementById('sum-aoi-mode');
+            modeEl.textContent = isCustomAoi ? 'CUSTOM AOI' : 'PREDEFINED';
+            modeEl.className = isCustomAoi ? 'tag prov' : 'tag';
+            document.getElementById('sum-datasets').textContent = `${cfg.dataset_ids.length} selected`;
+            document.getElementById('sum-sensors').textContent = `${cfg.sensor_ids.length} selected`;
+            document.getElementById('sum-model').textContent = cfg.model_id;
+            document.getElementById('active-model-id').textContent = cfg.model_id;
+            document.getElementById('sum-period').textContent = `${cfg.simulation_period.start_date} → ${cfg.simulation_period.end_date} (${cfg.simulation_period.time_step_hours}h)`;
+        }
+
+        async function validateCurrentConfig() {
+            updateSummaryStrip();
+            const runBtn = document.getElementById('btn-run-stream');
+            const compatEl = document.getElementById('sum-compat');
+            const compatBox = document.getElementById('compat-detail-box');
+            runBtn.disabled = true;
+            runBtn.title = "Validating configuration...";
+            compatEl.textContent = "Validating...";
+
+            try {
+                const cfg = buildConfigPayload();
+                const res = await fetch('/api/config/validate', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(cfg)
+                });
+                const v = await res.json();
+                lastValidation = v;
+                compatEl.textContent = v.compatibility_status;
+                compatEl.style.color = v.is_valid ? 'var(--power)' : 'var(--danger)';
+
+                if (v.is_valid) {
+                    runBtn.disabled = false;
+                    runBtn.title = "Configuration valid — ready to run simulation";
+                } else {
+                    runBtn.disabled = true;
+                    runBtn.title = (v.errors || []).join(' | ') || v.compatibility_status;
+                }
+
+                if (compatBox) {
+                    const errs = (v.errors || []).map(e => `<div style="color:var(--danger)">ERROR: ${e}</div>`).join('');
+                    const warns = (v.warnings || []).map(w => `<div style="color:var(--solar)">WARN: ${w}</div>`).join('');
+                    const cov = Object.entries(v.variable_coverage || {}).map(([k, sources]) =>
+                        `<div><code>${k}</code> ← ${sources.map(s => `${s.source_name} [${s.source_type}]`).join(', ')}</div>`
+                    ).join('');
+                    compatBox.innerHTML = `<div><strong>Compatibility Status:</strong> ${v.compatibility_status}</div>${errs}${warns}${cov}`;
+                }
+            } catch (e) {
+                compatEl.textContent = "Validation Error";
+                compatEl.style.color = "var(--danger)";
+                runBtn.disabled = true;
+                runBtn.title = "Backend validation request failed.";
+            }
+            checkAcquisitionCache();
+        }
+
+        async function checkAcquisitionCache() {
+            const sumCache = document.getElementById('sum-cache');
+            const box = document.getElementById('acq-cache-box');
+            try {
+                const cfg = buildConfigPayload();
+                const res = await fetch('/api/acquisition/check', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        dataset_ids: cfg.dataset_ids,
+                        aoi_bounds: cfg.aoi_bounds,
+                        start_date: cfg.simulation_period.start_date,
+                        end_date: cfg.simulation_period.end_date,
+                    })
+                });
+                const d = await res.json();
+                const authOk = d.gee_auth && d.gee_auth.live_gee_connected;
+                if (d.all_ready) {
+                    sumCache.textContent = "CACHED (READY)";
+                    sumCache.style.color = "var(--power)";
+                } else if (document.getElementById('chk-demo-mode').checked) {
+                    sumCache.textContent = "CACHE MISS (DEMO MODE)";
+                    sumCache.style.color = "var(--solar)";
+                } else {
+                    sumCache.textContent = authOk ? "CACHE MISS (GEE READY)" : "CACHE MISS (GEE OFFLINE)";
+                    sumCache.style.color = "var(--danger)";
+                }
+                if (box) {
+                    const rows = (d.datasets || []).map(x => `<div><code>${x.dataset_id}</code>: ${x.status} (${x.cache_fingerprint || ''})</div>`).join('');
+                    box.innerHTML = `<div>GEE Auth: <strong>${authOk ? 'CONNECTED' : 'OFFLINE'}</strong></div>${rows}`;
+                }
+            } catch (e) {
+                sumCache.textContent = "Cache Check Error";
+            }
+        }
+
+        const STATE_LABELS = {
+            REQUESTED: "Waiting for submission",
+            VALIDATING: "Validating request",
+            SUBMITTED: "Export submitted",
+            RUNNING: "Export running",
+            DOWNLOADING: "Downloading data",
+            VALIDATING_DATA: "Validating dataset",
+            CACHING: "Caching validated export",
+            READY: "Dataset ready",
+            FAILED: "Acquisition failed",
+            CANCELLED: "Cancelled",
+            TIMEOUT: "Timed out"
+        };
+
+        async function startSelectedAcquisitions() {
+            const cfg = buildConfigPayload();
+            const box = document.getElementById('acq-cache-box');
+            box.innerHTML = 'Starting GEE acquisition jobs...';
+            const results = [];
+            for (const dsId of cfg.dataset_ids) {
+                const res = await fetch('/api/acquisition/start', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        dataset_id: dsId,
+                        region_id: cfg.region_id,
+                        aoi_bounds: cfg.aoi_bounds,
+                        start_date: cfg.simulation_period.start_date,
+                        end_date: cfg.simulation_period.end_date,
+                    })
+                });
+                const job = await res.json();
+                results.push(job);
+            }
+            box.innerHTML = results.map(j =>
+                `<div><code>${j.dataset_id}</code>: <strong>${STATE_LABELS[j.status] || j.status}</strong> ${j.error ? '(' + j.error + ')' : ''}</div>`
+            ).join('');
+        }
+
+        async function runParametricSweep() {
+            const varied_param = document.getElementById('param-var').value;
+            const parameter_set = document.getElementById('param-set').value;
+            const res = await fetch('/api/parametric/run', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ varied_param, parameter_set })
+            });
+            const d = await res.json();
+            if (!res.ok) {
+                document.getElementById('param-output').innerHTML = `<div class="mono" style="padding:8px; color:var(--danger)">${d.error}</div>`;
+                return;
+            }
+            document.getElementById('param-output').innerHTML = `<table><tr><th>${varied_param}</th><th>P_elec (kW)</th><th>ΔT (K)</th><th>V_ch (m/s)</th><th>η_tot (%)</th></tr>` +
+                d.points.map(p => `<tr><td>${p.x}</td><td>${p.electrical_power_kw}</td><td>${p.temperature_rise_k}</td><td>${p.air_velocity_m_s}</td><td>${(p.overall_efficiency*100).toFixed(4)}</td></tr>`).join('') + `</table>`;
+        }
+
+        async function loadRegions() {
+            try {
+                const res = await fetch('/api/regions');
+                const d = await res.json();
+                studyRegions = d.regions || [];
+                const groups = {};
+                studyRegions.forEach(r => {
+                    if (!groups[r.group]) groups[r.group] = [];
+                    groups[r.group].push(r);
+                });
+                const html = Object.entries(groups).map(([grp, items]) =>
+                    `<optgroup label="${grp}">` +
+                    items.map(r => `<option value="${r.id}">${r.name}</option>`).join('') +
+                    `</optgroup>`
+                ).join('');
+                document.getElementById('quick-region-select').innerHTML = html;
+                document.getElementById('cfg-region-name').innerHTML = html;
+            } catch (e) {
+                console.error("Failed to load regions", e);
+            }
+        }
+
+        function onRegionSelect(regionId) {
+            const r = studyRegions.find(x => x.id === regionId);
+            if (!r) return;
+            isCustomAoi = false;
+            document.getElementById('aoi-mode-notice').innerHTML = `Mode: <strong>PREDEFINED REGION</strong> (${r.name})`;
+            document.getElementById('quick-region-select').value = r.id;
+            document.getElementById('cfg-region-name').value = r.id;
+            document.getElementById('cfg-min-lat').value = r.min_lat.toFixed(2);
+            document.getElementById('cfg-max-lat').value = r.max_lat.toFixed(2);
+            document.getElementById('cfg-min-lon').value = r.min_lon.toFixed(2);
+            document.getElementById('cfg-max-lon').value = r.max_lon.toFixed(2);
+            document.getElementById('header-region-label').textContent =
+                `${r.name} (${r.min_lat.toFixed(2)}°–${r.max_lat.toFixed(2)}°N, ${r.min_lon.toFixed(2)}°–${r.max_lon.toFixed(2)}°E)`;
+
+            const cLat = (r.min_lat + r.max_lat) / 2;
+            const cLon = (r.min_lon + r.max_lon) / 2;
+            map.setView([cLat, cLon], r.zoom || 10);
+            if (aoiRect) map.removeLayer(aoiRect);
+            aoiRect = L.rectangle([[r.min_lat, r.min_lon], [r.max_lat, r.max_lon]], {
+                color: '#e89f2d', weight: 1.5, fillOpacity: 0.06, dashArray: '4 4'
+            }).addTo(map);
+            validateCurrentConfig();
+            refreshAll();
+        }
+
+        function onAoiManualEdit() {
+            isCustomAoi = true;
+            const minLat = parseFloat(document.getElementById('cfg-min-lat').value);
+            const maxLat = parseFloat(document.getElementById('cfg-max-lat').value);
+            const minLon = parseFloat(document.getElementById('cfg-min-lon').value);
+            const maxLon = parseFloat(document.getElementById('cfg-max-lon').value);
+            document.getElementById('aoi-mode-notice').innerHTML = `Mode: <strong style="color:var(--solar)">CUSTOM EDITED AOI</strong> (Manual coordinates override predefined region)`;
+            if (Number.isFinite(minLat) && Number.isFinite(maxLat) && Number.isFinite(minLon) && Number.isFinite(maxLon) && minLat < maxLat && minLon < maxLon) {
+                document.getElementById('header-region-label').textContent =
+                    `Custom Edited AOI (${minLat.toFixed(2)}°–${maxLat.toFixed(2)}°N, ${minLon.toFixed(2)}°–${maxLon.toFixed(2)}°E)`;
+                if (aoiRect) map.removeLayer(aoiRect);
+                aoiRect = L.rectangle([[minLat, minLon], [maxLat, maxLon]], {
+                    color: '#2ec4b6', weight: 1.5, fillOpacity: 0.06, dashArray: '4 4'
+                }).addTo(map);
+                map.fitBounds([[minLat, minLon], [maxLat, maxLon]]);
+            }
+            validateCurrentConfig();
+            refreshAll();
+        }
+
+        // Chart Setup
+        const ctx = document.getElementById('telemetryChart').getContext('2d');
+        const chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    { label: 'Power (kW)', data: [], borderColor: '#34d399', borderWidth: 1.5, pointRadius: 2, tension: 0.2 },
+                    { label: 'ΔT (K)', data: [], borderColor: '#e89f2d', borderWidth: 1.5, pointRadius: 2, tension: 0.2 }
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { legend: { labels: { color: '#9aa4b2', font: { family: 'monospace', size: 10 } } } },
+                scales: {
+                    x: { ticks: { color: '#636d7c', font: { family: 'monospace', size: 10 } }, grid: { color: '#1f242c' } },
+                    y: { ticks: { color: '#636d7c', font: { family: 'monospace', size: 10 } }, grid: { color: '#1f242c' } }
+                }
+            }
+        });
+
+        function switchDock(name, btn) {
+            document.querySelectorAll('.dock-pane').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.dock-tab').forEach(b => b.classList.remove('active'));
+            document.getElementById('dock-' + name).classList.add('active');
+            btn.classList.add('active');
+            if (name === 'ranking') loadSuitability();
+            if (name === 'audit') refreshAudit();
+        }
+
+        function openSettings() {
+            document.getElementById('settings-drawer').classList.add('open');
+            loadCatalogs();
+            loadSensors();
+            loadModels();
+            loadSavedConfigs();
+        }
+        function closeSettings() { document.getElementById('settings-drawer').classList.remove('open'); }
+        function switchCfg(sec, btn) {
+            document.querySelectorAll('.cfg-section').forEach(s => s.classList.remove('active'));
+            document.querySelectorAll('.dnav-item').forEach(b => b.classList.remove('active'));
+            document.getElementById('cfg-' + sec).classList.add('active');
+            btn.classList.add('active');
+        }
+
+        function getSelectedBoundsQuery() {
+            const minLat = document.getElementById('cfg-min-lat').value;
+            const maxLat = document.getElementById('cfg-max-lat').value;
+            const minLon = document.getElementById('cfg-min-lon').value;
+            const maxLon = document.getElementById('cfg-max-lon').value;
+            return `min_lat=${encodeURIComponent(minLat)}&max_lat=${encodeURIComponent(maxLat)}&min_lon=${encodeURIComponent(minLon)}&max_lon=${encodeURIComponent(maxLon)}`;
+        }
+
+        async function refreshAll() {
+            try {
+                const [tRes, sRes, rRes] = await Promise.all([
+                    fetch('/api/telemetry/latest?limit=24'),
+                    fetch('/api/siting/candidates?limit=400&' + getSelectedBoundsQuery()),
+                    fetch('/api/runs')
+                ]);
+                const tData = await tRes.json();
+                if (tData.length > 0) {
+                    const last = tData[tData.length - 1];
+                    document.getElementById('val-irrad').textContent = (last.G_irrad ?? 0).toFixed(0);
+                    document.getElementById('val-dt').textContent = (last.collector_dt_k ?? 0).toFixed(1);
+                    document.getElementById('val-power').textContent = (last.net_scpp_output_kw ?? 0).toFixed(1);
+                    document.getElementById('val-tair').textContent = (last.T_air_c ?? 0).toFixed(1);
+                    document.getElementById('val-wind10').textContent = Math.hypot(last.u10 || 0, last.v10 || 0).toFixed(1);
+                    document.getElementById('val-windeff').textContent = (last.outlet_wind_eff ?? 0).toFixed(2);
+                    document.getElementById('val-rpm').textContent = (last.turbine_rpm ?? 0).toFixed(0);
+                    document.getElementById('val-aod').textContent = (last.AOD ?? 0).toFixed(2);
+                    const brk = document.getElementById('val-brake-badge');
+                    brk.textContent = last.turbine_brake_state ? 'ENGAGED' : 'RELEASED';
+                    brk.style.color = last.turbine_brake_state ? 'var(--danger)' : 'var(--power)';
+
+                    chart.data.labels = tData.map(r => (r.timestamp || '').slice(11, 19));
+                    chart.data.datasets[0].data = tData.map(r => r.net_scpp_output_kw);
+                    chart.data.datasets[1].data = tData.map(r => r.collector_dt_k);
+                    chart.update('none');
+                }
+
+                const sData = await sRes.json();
+                const st = sData.stats || {};
+                document.getElementById('val-eligible').textContent = st.eligible_sites || 0;
+                document.getElementById('val-total').textContent = st.simulated_sites || 0;
+                document.getElementById('val-avg-kw').textContent = st.avg_power_kw || 0;
+                document.getElementById('val-max-kw').textContent = st.max_power_kw || 0;
+
+                siteLayer.clearLayers();
+                (sData.sites || []).forEach(s => {
+                    const color = s.is_siting_eligible ? '#34d399' : '#ef4444';
+                    L.circleMarker([s.latitude, s.longitude], { radius: 3.5, color, weight: 1, fillOpacity: 0.75 })
+                        .bindPopup(`<div class="mono" style="color:#111"><b>${s.site_id}</b><br>Eligible: ${s.is_siting_eligible ? 'YES' : 'NO'}<br>Reason: ${s.exclusion_reason}<br>Power: ${(s.net_scpp_output_kw||0).toFixed(1)} kW</div>`)
+                        .addTo(siteLayer);
+                });
+
+                const rData = await rRes.json();
+                const runs = rData.runs || [];
+                if (runs.length > 0) {
+                    document.getElementById('runs-table-wrap').innerHTML = `<table><tr><th>Run</th><th>Model</th><th>Status</th><th>Avg kW</th></tr>` +
+                        runs.slice(0, 8).map(r => `<tr><td>${r.run_id}</td><td>${r.model_id}</td><td>${r.status}</td><td>${r.average_power_kw}</td></tr>`).join('') + `</table>`;
+                }
+            } catch (e) { console.error(e); }
+        }
+
+        async function triggerStreamingSim() {
+            const btn = document.getElementById('btn-run-stream');
+            if (!lastValidation.is_valid) {
+                document.getElementById('sim-status-line').textContent = `BLOCKED: ${lastValidation.compatibility_status}`;
+                return;
+            }
+            btn.disabled = true;
+            const config = buildConfigPayload();
+            document.getElementById('sim-status-line').textContent = `STARTING (${config.region_name})...`;
+
+            try {
+                const res = await fetch('/api/simulate/run', {
+                    method: 'POST', headers: {'Content-Type':'application/json'},
+                    body: JSON.stringify({
+                        num_samples: 1500,
+                        demo_mode: document.getElementById('chk-demo-mode').checked,
+                        config
+                    })
+                });
+                const d = await res.json();
+                if (!res.ok || d.status === 'VALIDATION_FAILED' || d.status === 'DATASET_UNAVAILABLE') {
+                    const msg = (d.errors || d.validation?.errors || [d.error || d.status]).join('; ');
+                    document.getElementById('sim-status-line').textContent = `BLOCKED: ${msg}`;
+                    btn.disabled = false;
+                    return;
+                }
+
+                const runId = d.run_id;
+                document.getElementById('sim-status-line').textContent = `RUNNING ${runId}...`;
+
+                const pollTimer = setInterval(async () => {
+                    try {
+                        const sRes = await fetch(`/api/runs/${encodeURIComponent(runId)}`);
+                        const sData = await sRes.json();
+                        if (sData.status === 'COMPLETED') {
+                            clearInterval(pollTimer);
+                            document.getElementById('sim-status-line').textContent = `COMPLETE (${runId} | ${sData.model_id} | ${sData.data_origin}: ${sData.progress_rows} rows)`;
+                            validateCurrentConfig();
+                            refreshAll();
+                        } else if (sData.status === 'FAILED') {
+                            clearInterval(pollTimer);
+                            document.getElementById('sim-status-line').textContent = `FAILED (${runId}): ${sData.error || 'Unknown error'}`;
+                            validateCurrentConfig();
+                        }
+                    } catch (err) {
+                        clearInterval(pollTimer);
+                        document.getElementById('sim-status-line').textContent = 'STATUS POLL ERROR';
+                        validateCurrentConfig();
+                    }
+                }, 600);
+            } catch (e) {
+                document.getElementById('sim-status-line').textContent = 'CONNECTION ERROR';
+                validateCurrentConfig();
+            }
+        }
+
+        async function sendCmd(cmd) {
+            await fetch('/api/command', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({command: cmd, target: 'ALL'}) });
+            refreshAll();
+        }
+
+        async function runCoupledSolver() {
+            const g = parseFloat(document.getElementById('sol-g').value);
+            const t = parseFloat(document.getElementById('sol-t').value);
+            const site_id = document.getElementById('sol-site').value;
+            const res = await fetch('/api/simulate/coupled', {
+                method: 'POST', headers: {'Content-Type':'application/json'},
+                body: JSON.stringify({ G_irrad: g, T_air_c: t, site_id })
+            });
+            const d = await res.json();
+            document.getElementById('solver-output').innerHTML = `
+                <div class="scada-matrix">
+                    <div class="scada-cell"><div class="k">Status</div><div class="v" style="font-size:13px; color:var(--power)">${d.status}</div></div>
+                    <div class="scada-cell"><div class="k">Converged Steps</div><div class="v">${d.converged_steps ?? 0}/${d.total_steps ?? 0}</div></div>
+                    <div class="scada-cell"><div class="k">Average Power</div><div class="v" style="color:var(--solar)">${d.average_power_kw ?? 0}</div><div class="u">kW</div></div>
+                </div>
+                <div class="notice">Calibration Status: <strong>${d.calibration_status || 'N/A'}</strong> | Model: ${d.model_id || 'N/A'}</div>
+            `;
+        }
+
+        async function loadSuitability() {
+            const res = await fetch('/api/suitability/ranking?top_n=25');
+            const d = await res.json();
+            if (!d.ranked_sites.length) return;
+            document.getElementById('ranking-wrap').innerHTML = `<table><tr><th>Site</th><th>Elig</th><th>Score</th><th>Power</th><th>Conf</th><th>Missing</th></tr>` +
+                d.ranked_sites.map(s => `<tr><td>${s.site_id}</td><td>${s.is_eligible ? 'YES' : 'NO'}</td><td>${s.normalized_score}</td><td>${s.modeled_power_kw}</td><td>${s.overall_confidence}</td><td>${s.missing_criteria.join(', ') || '-'}</td></tr>`).join('') + `</table>`;
+        }
+
+        async function refreshAudit() {
+            const res = await fetch('/api/audit/logs?limit=25');
+            const lines = await res.json();
+            document.getElementById('audit-logs').innerHTML = lines.map(l => `<div>${l}</div>`).join('');
+        }
+
+        async function loadReport() {
+            const res = await fetch('/api/reports/summary');
+            const d = await res.json();
+            document.getElementById('report-json').textContent = JSON.stringify(d, null, 2);
+        }
+
+        function toggleDataset(dsId, checked) {
+            if (checked) selectedDatasets.add(dsId);
+            else selectedDatasets.delete(dsId);
+            document.getElementById('ds-count').textContent = selectedDatasets.size;
+            validateCurrentConfig();
+        }
+
+        function selectAllDatasets(selectAll) {
+            Object.keys(catalogRegistry).forEach(k => {
+                if (selectAll) selectedDatasets.add(k);
+                else selectedDatasets.delete(k);
+            });
+            renderCatalogs();
+            validateCurrentConfig();
+        }
+
+        function renderCatalogs() {
+            const entries = Object.entries(catalogRegistry);
+            document.getElementById('ds-count').textContent = selectedDatasets.size;
+            if (!entries.length) {
+                document.getElementById('catalogs-wrap').innerHTML = '<div class="mono" style="color:var(--danger)">No dataset catalogs returned by backend.</div>';
+                return;
+            }
+            const byCat = {};
+            entries.forEach(([id, v]) => {
+                const cat = v.category || 'Other';
+                if (!byCat[cat]) byCat[cat] = [];
+                byCat[cat].push([id, v]);
+            });
+            document.getElementById('catalogs-wrap').innerHTML = Object.entries(byCat).map(([cat, list]) =>
+                `<div class="mono" style="font-size:10px; color:var(--solar); margin:6px 0 4px; text-transform:uppercase;">${cat}</div>` +
+                list.map(([id, v]) => {
+                    const vars = Object.keys(v.provided_variables || {}).join(', ') || 'QA/Mask only';
+                    const checked = selectedDatasets.has(id) ? 'checked' : '';
+                    return `
+                        <label style="display:block; border:1px solid var(--border); padding:6px 8px; margin-bottom:5px; background:var(--bg-panel); cursor:pointer;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                                <span><input type="checkbox" ${checked} onchange="toggleDataset('${id}', this.checked)"> <strong class="mono">${v.name || id}</strong> <span class="mono" style="font-size:10px; color:var(--text-dim);">(${v.provider || 'GEE'})</span></span>
+                                <span class="tag">${v.availability_status || 'OFFLINE_CSV_ONLY'}</span>
+                            </div>
+                            <div class="mono" style="font-size:10px; color:var(--text-secondary); margin-top:3px;">${v.description}</div>
+                            <div class="mono" style="font-size:10px; color:var(--airflow); margin-top:2px;">Vars: ${vars} | Res: ${v.spatial_resolution} | ${v.temporal_support}</div>
+                        </label>
+                    `;
+                }).join('')
+            ).join('');
+        }
+
+        async function loadCatalogs() {
+            try {
+                const res = await fetch('/api/datasets/catalogs');
+                const d = await res.json();
+                catalogRegistry = d.catalogs || {};
+                const g = d.gee_adapter || {};
+                document.getElementById('gee-status-box').innerHTML = `GEE Live Status: <strong>${g.live_gee_connected ? 'CONNECTED' : 'OFFLINE'}</strong> (${g.status}) — ${g.message}`;
+                renderCatalogs();
+            } catch (e) {
+                document.getElementById('gee-status-box').innerHTML = `<span style="color:var(--danger)">Failed to load dataset catalogs from backend.</span>`;
+            }
+        }
+
+        function toggleSensor(sId, checked) {
+            if (checked) selectedSensors.add(sId);
+            else selectedSensors.delete(sId);
+            validateCurrentConfig();
+        }
+
+        async function loadSensors() {
+            try {
+                const res = await fetch('/api/sensors');
+                const d = await res.json();
+                sensorRegistry = d.sensors || [];
+                document.getElementById('sensors-wrap').innerHTML = sensorRegistry.map(s => {
+                    const checked = selectedSensors.has(s.sensor_id) ? 'checked' : '';
+                    const vars = Object.keys(s.provided_variables || {}).join(', ');
+                    return `
+                        <label style="display:block; border:1px solid var(--border); padding:6px 8px; margin-bottom:5px; background:var(--bg-panel); cursor:pointer;">
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <span><input type="checkbox" ${checked} onchange="toggleSensor('${s.sensor_id}', this.checked)"> <strong class="mono">${s.name}</strong></span>
+                                <span class="tag sim">${s.connection_status} (${s.data_origin})</span>
+                            </div>
+                            <div class="mono" style="font-size:10px; color:var(--text-secondary); margin-top:2px;">${s.description} | Vars: ${vars}</div>
+                        </label>
+                    `;
+                }).join('');
+            } catch (e) {
+                document.getElementById('sensors-wrap').innerHTML = `<div class="mono" style="color:var(--danger)">Failed to load sensors.</div>`;
+            }
+        }
+
+        function onModelSelect(modelId) {
+            selectedModelId = modelId;
+            const m = modelRegistry.find(x => x.model_id === modelId);
+            if (m) {
+                document.getElementById('model-detail-box').innerHTML = `
+                    <div><strong>${m.model_name}</strong> (${m.category}) &mdash; <span class="tag prov">${m.calibration_status}</span></div>
+                    <div style="margin-top:4px;">${m.description}</div>
+                    <div style="margin-top:4px; color:var(--airflow);">Required Inputs: ${(m.required_inputs || []).map(v => `${v} (${(m.input_units || {})[v] || ''})`).join(', ')}</div>
+                    <div style="margin-top:4px; color:var(--text-dim);">Limitations: ${(m.known_limitations || []).join(' | ')}</div>
+                `;
+            }
+            validateCurrentConfig();
+        }
+
+        async function loadModels() {
+            try {
+                const res = await fetch('/api/models');
+                const d = await res.json();
+                modelRegistry = d.models || [];
+                componentRegistry = d.components || [];
+                const sel = document.getElementById('cfg-model-select');
+                sel.innerHTML = modelRegistry.map(m =>
+                    `<option value="${m.model_id}" ${m.model_id === selectedModelId ? 'selected' : ''}>${m.model_name} [${m.calibration_status}]</option>`
+                ).join('');
+                onModelSelect(selectedModelId);
+
+                document.getElementById('models-wrap').innerHTML = `<table><tr><th>Component</th><th>Category</th><th>Status</th><th>Executable Standalone</th></tr>` +
+                    componentRegistry.map(c => `<tr><td>${c.model_id}</td><td>${c.category}</td><td>${c.calibration_status}</td><td>NO (Sub-component)</td></tr>`).join('') + `</table>`;
+            } catch (e) {
+                document.getElementById('model-detail-box').innerHTML = `<span style="color:var(--danger)">Failed to load models.</span>`;
+            }
+        }
+
+        async function validateFormula() {
+            const v = document.getElementById('fb-var').value.trim();
+            const expr = document.getElementById('fb-expr').value.trim();
+            const inputs = document.getElementById('fb-inputs').value.split(',').map(s => s.trim()).filter(Boolean);
+            const res = await fetch('/api/models/validate-formula', {
+                method: 'POST', headers: {'Content-Type':'application/json'},
+                body: JSON.stringify({ equations: { [v]: expr }, inputs })
+            });
+            const d = await res.json();
+            document.getElementById('fb-out').innerHTML = d.valid
+                ? `<span style="color:var(--power)">VALID AST</span> — Order: ${d.evaluation_order.join(' -> ')} (${d.scientific_note})`
+                : `<span style="color:var(--danger)">INVALID:</span> ${d.error}`;
+        }
+
+        async function saveConfiguration() {
+            const payload = {
+                ...buildConfigPayload(),
+                name: document.getElementById('cfg-name').value,
+            };
+            const res = await fetch('/api/config/save', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+            const d = await res.json();
+            document.getElementById('cfg-save-msg').textContent = `Saved ${d.config_id} v${d.config_version}`;
+            document.getElementById('svg-h').textContent = `H = ${payload.geometry.chimney_height_m} m`;
+            loadSavedConfigs();
+        }
+
+        async function loadSavedConfigs() {
+            const res = await fetch('/api/config/list');
+            const d = await res.json();
+            const cfgs = d.configurations || [];
+            document.getElementById('cfg-list-wrap').innerHTML = cfgs.length
+                ? `<table><tr><th>ID</th><th>Ver</th><th>Name</th><th>Saved</th></tr>` + cfgs.map(c => `<tr><td>${c.config_id}</td><td>v${c.config_version}</td><td>${c.name}</td><td>${c.created_at.slice(0,19)}</td></tr>`).join('') + `</table>`
+                : `<div class="mono" style="padding:10px; color:var(--text-dim);">No saved configurations yet.</div>`;
+        }
+
+        (async function initWorkbench() {
+            await Promise.all([loadRegions(), loadCatalogs(), loadSensors(), loadModels()]);
+            await validateCurrentConfig();
+            refreshAll();
+            setInterval(refreshAll, 3000);
+        })();
+    </script>
+</body>
+</html>
